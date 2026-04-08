@@ -9,13 +9,13 @@ Always include these Google Fonts imports in the `<head>`:
 ```html
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Spline+Sans+Mono:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;1,7..72,400&family=Spline+Sans+Mono:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 ```
 
 ### Font stacks
 
 ```css
---font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+--font-display: "Literata", Georgia, "Times New Roman", serif;
 --font-body: "Spline Sans Mono", "SF Mono", "Cascadia Code", monospace;
 --font-code: "JetBrains Mono", "Fira Code", "Cascadia Code", monospace;
 ```

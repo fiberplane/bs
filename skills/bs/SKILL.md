@@ -25,7 +25,7 @@ FP_TOKEN=$(grep -m1 'token' ~/.fiberplane/credentials.toml 2>/dev/null | sed 's/
 - Use structured layouts (cards, tables, file trees) for information density.
 - Always include a "Publish" step to generate a shareable URL.
 - Ensure the plan is self-contained (all CSS/JS inlined).
-- Follow the design language: Instrument Serif headers, Spline Sans Mono body, and electric orange accents.
+- Follow the design language: Literata headers, Spline Sans Mono body, and electric orange accents.
 - Be concise and focus on visual structure over large blocks of text.
 
 # Theme support (critical)
