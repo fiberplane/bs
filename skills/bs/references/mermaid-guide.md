@@ -1,501 +1,402 @@
 # Mermaid Diagram Guide
 
-How to include Mermaid diagrams in bs plans.
+How to author Mermaid diagrams for bs brainstorms (markdown output).
 
-## CDN ESM import
+The renderer owns theming, fonts, colors, layout chrome, and most visual styling. **You own structure** — diagram type, node shapes, labels, semantic grouping. Styling attempts beyond the `.accent` class get overridden by the post-processor, so reach for structural richness instead of color.
 
-Always load Mermaid via CDN ESM. Place this at the end of `<body>`, after all diagram markup:
+## Fence syntax
 
-```html
-<script type="module">
-  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+Use a standard fenced code block with language `mermaid`. The diagram type declaration (`flowchart TD`, `sequenceDiagram`, etc.) must be the first non-empty line inside the fence — no blank lines or comments above it.
 
-  function getThemeVars() {
-    const s = getComputedStyle(document.documentElement);
-    const v = (name, fb) => s.getPropertyValue(name).trim() || fb;
-    const isDark = !document.documentElement.hasAttribute('data-theme')
-      ? !window.matchMedia('(prefers-color-scheme: light)').matches
-      : document.documentElement.getAttribute('data-theme') !== 'light';
-    const border = isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)';
-    const text = isDark ? v('--text-primary', '#e8e9e6') : v('--text-primary', '#1a1d1e');
-    const surface1 = isDark ? v('--surface-1', '#1a1d1e') : v('--surface-1', '#f5f5f4');
-    const surface2 = isDark ? v('--surface-2', '#242626') : v('--surface-2', '#e8e8e6');
-    return {
-      primaryColor: surface1,
-      primaryTextColor: text,
-      primaryBorderColor: border,
-      lineColor: '#fe7100',
-      secondaryColor: surface2,
-      tertiaryColor: isDark ? v('--surface-0', '#2a2d2e') : v('--surface-0', '#fafaf9'),
-      fontFamily: '"Spline Sans Mono", monospace',
-      fontSize: '13px',
-      // Sequence diagram
-      actorBkg: surface1,
-      actorBorder: border,
-      actorTextColor: text,
-      actorLineColor: border,
-      signalColor: '#fe7100',
-      signalTextColor: text,
-      labelBoxBkgColor: surface2,
-      labelBoxBorderColor: border,
-      labelTextColor: text,
-      loopTextColor: text,
-      noteBkgColor: surface2,
-      noteTextColor: text,
-      noteBorderColor: border,
-      activationBkgColor: isDark ? v('--surface-0', '#2a2d2e') : v('--surface-0', '#fafaf9'),
-      activationBorderColor: border,
-    };
-  }
-
-  // Stash original source before first render (mermaid replaces <pre> content with SVG)
-  document.querySelectorAll('.mermaid').forEach(el => {
-    el.setAttribute('data-mermaid-source', el.textContent);
-  });
-
-  let rendering = false;
-  async function initMermaid() {
-    if (rendering) return;
-    rendering = true;
-    try {
-      // Restore original source and clear processed state for re-renders
-      document.querySelectorAll('.mermaid').forEach(el => {
-        const src = el.getAttribute('data-mermaid-source');
-        if (src) { el.removeAttribute('data-processed'); el.textContent = src; }
-      });
-      mermaid.initialize({ startOnLoad: false, theme: 'base', themeVariables: getThemeVars() });
-      await mermaid.run();
-    } finally { rendering = false; }
-  }
-
-  await initMermaid();
-
-  // Re-render on theme toggle (data-theme attribute change)
-  new MutationObserver(() => initMermaid()).observe(
-    document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }
-  );
-  // Re-render on system preference change
-  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => initMermaid());
-</script>
-```
-
-### Key config points
-
-- **Always `theme: 'base'`** — this gives `themeVariables` full control over colors. Using `'dark'` or other built-in themes will override your variables.
-- **Read CSS variables dynamically** — `getComputedStyle` reads the current theme's surface/text tokens at init time. Never hardcode surface or text hex values.
-- **`lineColor: '#fe7100'`** — electric orange for connections/arrows, the signature accent. This stays constant across themes.
-- **`fontFamily`** — matches the plan's body font for consistency
-- **`startOnLoad: false`** — we call `mermaid.run()` manually so we can re-render on theme changes
-
-### Theme re-rendering
-
-Mermaid's `themeVariables` are set at initialization time — they don't respond to CSS changes. Mermaid also marks rendered elements with `data-processed` and replaces the original `<pre>` text with an `<svg>`. To re-render with new theme colors:
-
-1. **Stash source** — before the first render, save each `<pre class="mermaid">` element's `textContent` as a `data-mermaid-source` attribute
-2. **Restore before re-render** — on theme change, restore the original text, remove `data-processed`, then call `mermaid.initialize()` + `mermaid.run()`
-3. **Guard against concurrency** — use a `rendering` flag to prevent overlapping `mermaid.run()` calls from MutationObserver firing during an in-flight render
-4. **MutationObserver** watches `data-theme` attribute on `<html>` — triggers on manual toggle from the hosting page
-5. **matchMedia listener** watches `prefers-color-scheme` — triggers on system preference change
-
-### Avoid inline `style` declarations
-
-Do **not** use Mermaid's `style` syntax to set fill/color on individual nodes:
-
-```
-%% BAD — hardcoded colors, won't update on theme change
-style NodeA fill:#1a1d1e,stroke:#fe7100,color:#e8e9e6
-```
-
-Instead, use `classDef` for accent highlighting (stroke-only, no fill):
-
-```
-%% GOOD — fill comes from themeVariables, accent stroke is constant
-classDef accent stroke:#fe7100,stroke-width:2px
-class NodeA,NodeB accent
-```
-
-## Diagram markup
-
-Wrap diagrams in a `<pre class="mermaid">` tag:
-
-```html
-<div class="diagram-container">
-  <pre class="mermaid">
-    flowchart TD
-      A[Start] --> B{Decision}
-      B -->|Yes| C[Action]
-      B -->|No| D[Alternative]
-  </pre>
-</div>
-```
-
-### Preferred diagram types
-
-| Type | Use for | Syntax |
-|------|---------|--------|
-| `flowchart TD` | Architecture, data flows, decision trees | `flowchart TD` |
-| `sequenceDiagram` | API calls, interaction flows, protocols | `sequenceDiagram` |
-| `stateDiagram-v2` | State machines, lifecycle diagrams | `stateDiagram-v2` |
-| `erDiagram` | Database schemas, entity relationships | `erDiagram` |
-| `gantt` | Timelines, project phases | `gantt` |
-
-### Prefer `TD` (top-down) over `LR` (left-right)
-
-Top-down diagrams read more naturally and handle long labels better. Use `LR` only when the flow is explicitly horizontal (e.g., a pipeline with 3-4 steps).
-
-### Diagram type examples
-
-**Flowchart with decisions:**
-```
+````
+```mermaid
 flowchart TD
   A[Request] --> B{Authenticated?}
-  B -->|Yes| C[Load Dashboard]
-  B -->|No| D[Login Page]
-  D --> E[Submit Credentials]
-  E --> B
+  B -->|Yes| C[Dashboard]
+  B -->|No| D[Login]
+```
+````
+
+## Choosing a diagram type
+
+The renderer carries full design-token styling for `flowchart`, `sequenceDiagram`, `stateDiagram-v2`, `classDiagram`, `erDiagram`, `gantt`, and `timeline`. `journey`, `mindmap`, `quadrantChart`, and `gitGraph` render with Mermaid defaults — fine for rough use, but they stand out visually in an otherwise palette-consistent brainstorm.
+
+| Type | Use for | Styled |
+|------|---------|:---:|
+| `flowchart TD` | Architecture, data flow, decision trees, component relationships | ✓ |
+| `sequenceDiagram` | API calls, protocols, ordered interactions, async flows | ✓ |
+| `stateDiagram-v2` | Lifecycle, state machines, workflow statuses | ✓ |
+| `classDiagram` | Type hierarchies, component APIs, domain models | ✓ |
+| `erDiagram` | Database schemas, entity relationships, data models | ✓ |
+| `gantt` | Roadmap phases, timelines with duration, release plans | ✓ |
+| `timeline` | Chronological events without duration, product history | ✓ |
+| `journey` | User-journey mood maps (emotional arc + steps) | — |
+| `mindmap` | Concept decomposition, brainstorm branches | — |
+| `quadrantChart` | 2×2 trade-off positioning | — |
+| `gitGraph` | Branch / merge strategy | — |
+
+Prefer `flowchart TD` (top-down) over `LR`. TD handles long labels better and matches the tall aspect ratio brainstorms render at. The diagram container scrolls horizontally rather than shrinking to fit, so a wide `LR` flowchart means horizontal scrolling for the reader. Reserve `LR` for pipelines of 3–4 steps.
+
+## What the renderer controls vs. what you control
+
+Read this before styling anything.
+
+**The renderer controls (don't fight it):**
+
+- Node fills (always `--bs-bg-app`) and strokes (always `--bs-border-strong`, or `--bs-accent-blue` when `.accent` is applied).
+- All text fonts (Geist Mono 14px 400) and text color.
+- Rect corner radius (8px, always).
+- Edge/arrow stroke color (`--bs-border-strong`) and width.
+- Subgraph rendering — dashed outline, title becomes a left-aligned pill.
+- State composite boundaries — dashed outline identical to subgraphs. Start states paint as solid dark dots; end states as rings.
+- Class diagrams — member / method / divider rows, relationship line stroke, inheritance / composition / aggregation markers.
+- Gantt — alternating section row bands, per-state task bar palette (`done` surface-muted, `active` accent-stroked, `crit` solid accent, `milestone` accent diamond), grid / tick line strokes.
+- Timeline — node backgrounds paint as light cards; section dividers render as dashed palette-border lines.
+- Light/dark theme palette, via the shared `mermaidPalette` module.
+
+**You control:**
+
+- Diagram type and layout direction.
+- Node shapes (square, stadium, cylinder, diamond, etc. — see the shape palette below).
+- Node IDs and label text.
+- Edges and edge labels.
+- Grouping via `subgraph`.
+- Which node(s) carry the `.accent` class for emphasis.
+- Control flow blocks in sequence/state diagrams (activation, alt, opt, loop, par, composite states, forks).
+
+**Styling that gets overridden and shouldn't be written:**
+
+- `classDef` `fill:`, `stroke:`, `color:`, `font-family:`, `font-size:` — all stripped.
+- Inline `style NodeId fill:...,stroke:...` — all stripped.
+- Arrow-style variations in flowcharts (`==>`, `-.->`, `--x`, `--o`) — all normalize to solid 2px edges. Use edge labels or node shape changes to convey semantics instead.
+
+The one styling lever that sticks: the `.accent` class.
+
+## The `.accent` class
+
+The post-processor checks `node.classList.contains("accent")` and swaps the stroke to `--bs-accent-blue` (`#0d74c5`). That's the only visual emphasis mechanism.
+
+```
+flowchart TD
+  A[Request] --> B[Queue]
+  B --> C[Worker]
+  C --> D[Result]
+  classDef accent stroke-width:2px
+  class B accent
 ```
 
-**Sequence diagram:**
+Use it sparingly — one or two nodes per diagram. If everything is accented, nothing is. The `stroke-width` in the `classDef` body is overwritten by the renderer, but `classDef accent` must still be declared — Mermaid's parser requires the definition before `class NodeId accent` is legal.
+
+## Node shapes as semantic vocabulary
+
+Since you can't color-code node roles, shape **is** the semantic channel. Use shapes deliberately.
+
+| Syntax | Shape | Suggested meaning |
+|--------|-------|-------------------|
+| `A[Text]` | Rect | Default node, process, component |
+| `A(Text)` | Rounded rect | Soft / optional process |
+| `A([Text])` | Stadium | Start / end, user action |
+| `A[[Text]]` | Subroutine | Reusable module, library call |
+| `A[(Text)]` | Cylinder | Database, persistent store |
+| `A((Text))` | Circle | External actor, system boundary |
+| `A{Text}` | Diamond | Decision / branch |
+| `A{{Text}}` | Hexagon | Gateway, preparation step |
+| `A[/Text/]` | Parallelogram | Input data |
+| `A[\Text\]` | Parallelogram (alt) | Output data |
+| `A[/Text\]` | Trapezoid | Filter / transform |
+
+Mixing three or four shapes in a single diagram communicates structure far more effectively than coloring rects.
+
+## Patterns for richer diagrams
+
+### Subgraph architecture with accent focus
+
+Subgraph titles render as left-aligned pill badges, so naming them well reads very clean.
+
+```
+flowchart TD
+  subgraph Edge["Edge"]
+    CDN([CDN]) --> W[Worker]
+  end
+  subgraph Core["Core services"]
+    W --> API[API]
+    API --> Q[(Queue)]
+    API --> DB[(Postgres)]
+  end
+  subgraph Workers["Workers"]
+    Q --> J[[Job runner]]
+    J --> DB
+  end
+  classDef accent stroke-width:2px
+  class API accent
+```
+
+Mix orientations with `direction TB` / `direction LR` inside a subgraph when the inner flow is different from the outer flow.
+
+### Sequence diagrams with lifecycle and branches
+
+Sequence diagrams are where control-flow richness pays off most — activation bars, notes, and structured blocks are all preserved by the renderer.
+
 ```
 sequenceDiagram
-  participant C as Client
-  participant G as Gateway
-  participant S as Service
-  C->>G: POST /api/data
-  G->>G: Validate JWT
-  G->>S: Forward request
-  S-->>G: Response
-  G-->>C: 200 OK
+  participant U as User
+  participant API
+  participant DB
+
+  U->>+API: POST /login
+  API->>+DB: SELECT user
+  DB-->>-API: row
+  Note over API: Verify password hash
+  alt password matches
+    API-->>U: 200 OK session
+  else wrong password
+    API-->>U: 401 Unauthorized
+  end
+  deactivate API
 ```
 
-**ER diagram:**
-```
-erDiagram
-  USERS ||--o{ ORDERS : places
-  ORDERS ||--|{ LINE_ITEMS : contains
-  LINE_ITEMS }o--|| PRODUCTS : references
-  USERS { string email PK }
-  ORDERS { int id PK }
-```
+- `participant X as Label` gives the lifeline a short ID and a readable display name.
+- `+` / `-` on arrows auto-activate / deactivate (draws the activation bar).
+- `Note over A,B: text` and `Note right of A: text` add context boxes.
+- Structured blocks: `alt/else/end`, `opt/end`, `loop/end`, `par/and/end`, `critical/option/end`.
+- Arrow syntax: `->>` solid, `-->>` dashed, `-x` cross (rejected), `--)`/`-)` async. These do survive post-processing in sequence diagrams (unlike flowcharts).
 
-**State diagram:**
+### State machines with composite states and forks
+
 ```
 stateDiagram-v2
   [*] --> Draft
   Draft --> Review : submit
-  Review --> Approved : approve
-  Review --> Draft : request_changes
-  Approved --> Published : publish
+  state Review {
+    [*] --> Pending
+    Pending --> Approved
+    Pending --> Rejected
+  }
+  Review --> Published : approve
+  Review --> Draft : reject
   Published --> [*]
 ```
 
-### Arrow styles for semantic meaning
+- Nest states for hierarchical lifecycles.
+- `state Name <<fork>>` / `<<join>>` model parallel paths.
+- `state Name <<choice>>` models branching guards.
+- `[*]` is the initial/final pseudo-state.
 
-| Arrow | Meaning | Use for |
-|-------|---------|---------|
-| `-->` | Solid | Primary flow |
-| `-.->` | Dotted | Optional, async, or fallback paths |
-| `==>` | Thick | Critical or highlighted path |
-| `--x` | Cross | Rejected or blocked |
-| `-->\|label\|` | Labeled | Decision branches, data descriptions |
+### ER diagrams with full cardinality vocabulary
 
-### stateDiagram-v2 label limitations
+Cardinality symbols are the richest visual language ER offers. Use the precise form, not just `||--o{`.
 
-State diagram transition labels have a strict parser. These characters cause silent parse failures:
-- `<br/>` — only works in flowcharts, not state diagrams
-- Parentheses — `cancel()` confuses the parser
-- Multiple colons — the first `:` is the label delimiter; extras break parsing
-
-If you need multi-line labels or special characters in transitions, use `flowchart TD` with rounded nodes instead of `stateDiagram-v2`.
-
-## Zoom controls
-
-Add zoom controls to every diagram container for usability:
-
-```html
-<div class="diagram-container" style="position: relative;">
-  <div class="diagram-controls">
-    <button onclick="zoomDiagram(this, 1.2)" title="Zoom in">+</button>
-    <button onclick="zoomDiagram(this, 0.8)" title="Zoom out">-</button>
-    <button onclick="resetDiagram(this)" title="Reset">Reset</button>
-  </div>
-  <div class="diagram-scroll">
-    <pre class="mermaid">
-      flowchart TD
-        A --> B --> C
-    </pre>
-  </div>
-</div>
 ```
-
-### Zoom control styles
-
-```css
-.diagram-container {
-  position: relative;
-  margin: 1.5rem 0;
-}
-.diagram-controls {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
-  display: flex;
-  gap: 0.25rem;
-  z-index: 1;
-}
-.diagram-controls button {
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  color: var(--text-secondary);
-  font-family: var(--font-body);
-  font-size: 0.75rem;
-  padding: 0.25rem 0.5rem;
-  cursor: pointer;
-}
-.diagram-controls button:hover {
-  background: var(--surface-1);
-  color: var(--text-primary);
-}
-.diagram-scroll {
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-1);
-  padding: 1.5rem;
-}
-```
-
-### Zoom control script
-
-```html
-<script>
-  function zoomDiagram(btn, factor) {
-    const container = btn.closest('.diagram-container');
-    const svg = container.querySelector('svg');
-    if (!svg) return;
-    const current = parseFloat(svg.style.transform?.match(/scale\(([^)]+)\)/)?.[1] || '1');
-    const next = Math.min(Math.max(current * factor, 0.3), 3);
-    svg.style.transform = `scale(${next})`;
-    svg.style.transformOrigin = 'top left';
+erDiagram
+  USER ||--o{ ORDER : places
+  ORDER ||--|{ LINE_ITEM : contains
+  LINE_ITEM }o--|| PRODUCT : references
+  CATEGORY ||--|{ PRODUCT : "groups"
+  USER {
+    uuid id PK
+    string email
+    string name
   }
-  function resetDiagram(btn) {
-    const container = btn.closest('.diagram-container');
-    const svg = container.querySelector('svg');
-    if (svg) svg.style.transform = 'scale(1)';
+  ORDER {
+    uuid id PK
+    uuid user_id FK
+    timestamp placed_at
+    money total
   }
-</script>
 ```
 
-## Best practices
+Cardinality reference (left side — mirror on right):
 
-### Node count
+| Symbol | Meaning |
+|--------|---------|
+| `||` | Exactly one |
+| `o|` | Zero or one |
+| `|{` | One or more |
+| `o{` | Zero or more |
 
-Keep diagrams under 20 nodes for clarity. If a diagram has more than 20 nodes, split it into multiple focused diagrams with connecting context.
+Declare attribute blocks with types and `PK` / `FK` / `UK` markers — the renderer styles these as pill-bordered tables.
 
-### Node IDs and labels
+### Class diagrams with inheritance and composition
 
-- **Keep IDs simple** — alphanumeric with no spaces or punctuation. Put the readable name in the label, not the ID: `userSvc["User Service"]` not `User Service[User Service]`
-- Keep labels short (3-5 words max)
-- Use `[square brackets]` for processes/actions
-- Use `{curly braces}` for decisions
-- Use `([stadium shape])` for start/end
-- Use `[(cylinder)]` for databases
-- **Never use HTML tags** in labels (see "Common pitfalls" below)
-- For multi-line labels, use markdown strings: `A["` followed by actual newlines, closed with `` `"] ``
-
-### Subgraphs
-
-Use subgraphs to group related nodes:
+Class diagrams are the native shape for type hierarchies, component APIs, and domain models. The renderer styles member rows, method rows, divider lines, and every relationship marker (inheritance triangle, composition diamond, aggregation open-diamond). Use the full cardinality vocabulary — the line + marker + label together read like a short sentence.
 
 ```
-flowchart TD
-  subgraph API["API Layer"]
-    A1[Auth] --> A2[Routes]
-  end
-  subgraph DB["Data Layer"]
-    D1[(Postgres)] --> D2[(Redis)]
-  end
-  A2 --> D1
+classDiagram
+  class Animal {
+    +String name
+    +int age
+    +eat()
+    +sleep()
+  }
+  class Dog {
+    +String breed
+    +bark()
+  }
+  class Collar {
+    +String color
+  }
+  Animal <|-- Dog : inherits
+  Dog "1" *-- "1" Collar : has
 ```
 
-### Styling nodes
+Relationship syntax (left pointing at right):
 
-Use `classDef` to highlight important nodes — never per-node `style` directives (see "Avoid inline `style` declarations" above):
+| Syntax | Meaning |
+|--------|---------|
+| `A <|-- B` | B inherits from A (solid, hollow triangle) |
+| `A *-- B` | A is composed of B (solid, filled diamond — shared lifetime) |
+| `A o-- B` | A aggregates B (solid, hollow diamond — independent lifetime) |
+| `A <-- B` | B depends on A (dashed arrow) |
+| `A -- B` | Plain association |
+| `A .. B` | Dashed association |
+
+Member visibility prefixes: `+` public, `-` private, `#` protected, `~` package. Append `()` to indicate methods. Use `*` after a method for abstract. Use attribute types (`+String name`, `+int count`) — bare names work but the column alignment degrades.
+
+### Gantt charts with task states
+
+Gantt is the right shape for roadmaps and release plans — anything with start/end dates and dependencies. Task-state classes drive the visual weight: `done` is muted, `active` gets an accent stroke, `crit` is filled accent, `milestone` is a solid diamond.
 
 ```
-flowchart TD
-  A[Start] --> B[Critical Path]
-  B --> C[End]
-  classDef accent stroke:#fe7100,stroke-width:2px
-  class B accent
+gantt
+  title Release plan
+  dateFormat YYYY-MM-DD
+  axisFormat %b %d
+
+  section Design
+  Wireframes    :done,   d1, 2026-04-01, 4d
+  Review        :active, d2, after d1, 3d
+
+  section Build
+  Scaffold      :        b1, 2026-04-08, 4d
+  Feature work  :crit,   b2, after b1, 6d
+  Launch        :milestone, after b2, 0d
 ```
 
-**Never set `color:` in classDef.** It hardcodes a text color that breaks in the opposite theme. Let `themeVariables.primaryTextColor` handle text color. Only set `stroke` and `stroke-width` in classDef.
+- **`section Name`** groups tasks into alternating banded rows.
+- **`dateFormat`** sets input format; **`axisFormat`** controls the axis tick labels (`%b %d` → `Apr 08`).
+- **Task states** (before the ID): `done`, `active`, `crit`. Omit for the default "planned" bar.
+- **Dependencies**: `after <id>` chains tasks; `until <id>` caps them.
+- **Milestones**: use the `milestone` state with duration `0d`. They render as an accent diamond at the target date.
 
-**Use semi-transparent fills (8-digit hex) if you need background tinting.** They layer over Mermaid's base theme, producing a tint that works in both light and dark:
+Keep sections short (3–6 tasks) — the axis shrinks to fit the full range, so two tasks in April and one in August will compress April into invisibility.
+
+### Timelines for product history
+
+Timeline is right for chronological events without duration — product history, incident post-mortems, research milestones. Sections group related periods; each period can carry multiple events separated by ` : `.
 
 ```
-%% alpha 33 = subtle, 55 = prominent
-classDef highlight fill:#fe710033,stroke:#fe7100,stroke-width:2px
-classDef muted stroke:#ffffff26,stroke-width:1px
+timeline
+  title Product history
+  section 2024
+    Q1 : Kickoff : Hiring
+    Q2 : Alpha ship
+  section 2025
+    Q3 : Beta ship
+    Q4 : GA launch : 1.0 release
 ```
+
+- The axis arrow runs horizontally through the middle; sections flank top and bottom.
+- Period label (`Q1`) sits above the axis; events below.
+- Multiple events on one line use ` : ` as the separator.
+
+Timeline reads most legibly with 2–3 sections and 2–4 periods per section. Past that, switch to a `gantt` (if duration matters) or a bulleted list inside a card (if it doesn't).
+
+### Less-styled types (reach when the shape is right)
+
+- **`journey`** — post-mortem of a UX flow with a `5/3/1` satisfaction score per step. Reads very differently from a flowchart and lands well for product discussion.
+- **`mindmap`** — ideal for brainstorm decomposition itself (the skill's namesake). Root in the center, branches radiating outward.
+- **`quadrantChart`** — 2×2 trade-off analysis, e.g. `Value vs. Effort`.
+- **`gitGraph`** — branching strategy proposals.
+
+These types render with Mermaid's default palette (not the brainstorm tokens), so they look visually distinct from other diagrams on the page. Use them when the shape is genuinely the best fit — don't force a flowchart to avoid them, but be aware of the visual inconsistency.
 
 ## Common pitfalls
 
 ### No HTML tags in node labels
 
-Mermaid's flowchart parser does **not** support HTML elements inside node labels. Tags like `<code>`, `<b>`, or `<br>` cause a "Syntax error in text" parse failure.
+The flowchart parser rejects `<code>`, `<b>`, `<br>` inside labels. For multi-line labels, use markdown strings with real newlines:
 
 ```
-%% BAD — <code> tags break the parser
-A["GET /api/plans\n<code>Cache: 24h</code>"] --> B["Response"]
+%% BAD
+A["GET /api/plans\n<code>Cache: 24h</code>"] --> B[Response]
 
-%% GOOD — markdown string with real newline for multi-line labels
+%% GOOD
 A["`GET /api/plans
-Cache: 24h`"] --> B["Response"]
-```
-
-### No `rgba()` or comma-containing CSS functions in classDef values
-
-Mermaid uses commas to separate style properties in `classDef` (e.g., `fill:#f00,stroke:#000`). CSS functions like `rgba()`, `rgb()`, and `hsl()` contain commas that the parser misinterprets as property delimiters. Use hex colors (with alpha channel if needed) instead:
-
-```
-%% BAD — commas in rgba() are parsed as property separators
-classDef muted fill:rgba(255,255,255,0.15),stroke-width:1px
-
-%% GOOD — hex with alpha channel
-classDef muted stroke:#ffffff26,stroke-width:1px
+Cache: 24h`"] --> B[Response]
 ```
 
 ### Quote labels containing special characters
 
-If a node label contains parentheses, brackets, pipes, or other Mermaid syntax characters, wrap it in double quotes:
+Any label containing parentheses, brackets, pipes, colons, or other syntax characters must be double-quoted:
 
 ```
 flowchart TD
   A["fn(config)"] --> B["arr[0]"]
 ```
 
-### Escape pipes in edge labels
+### No `rgba()` or comma-containing values in classDef
 
-If a label contains a literal `|`, use `#124;` (Mermaid HTML entity) or rephrase to avoid it — pipes delimit edge labels in flowcharts:
+Mermaid parses `classDef` property lists by comma. `rgba(...)` and `rgb(...)` contain commas and break parsing. Irrelevant in practice — you shouldn't be setting colors in `classDef` anyway (they get stripped) — but worth knowing if copying an older classDef.
 
-```
-%% BAD — pipe inside label breaks parsing
-A -->|input | output| B
+### Reserved word node IDs
 
-%% GOOD — HTML entity for literal pipe
-A -->|input #124; output| B
-
-%% BETTER — rephrase
-A -->|input to output| B
-```
-
-### Reserved words as node IDs
-
-Words like `end`, `default`, `class`, `style`, and `graph` cannot be used as bare node identifiers. Prefix or rename them:
+`end`, `default`, `class`, `style`, `graph` cannot be bare IDs. Prefix them:
 
 ```
-%% BAD — "end" is reserved
+%% BAD
 end[Finish] --> next[Continue]
 
-%% GOOD — prefix the ID
+%% GOOD
 endNode[Finish] --> nextNode[Continue]
-```
-
-### Commas, not semicolons, in classDef
-
-Mermaid uses commas to separate style properties — not CSS semicolons:
-
-```
-%% BAD — semicolons are silently misinterpreted
-classDef accent fill:#fe7100; stroke-width:2px
-
-%% GOOD — comma-separated
-classDef accent fill:#fe7100,stroke-width:2px
-```
-
-### Indentation inside `<pre>` tags matters
-
-Mermaid parses the **raw text content** of `<pre class="mermaid">` elements. If the `<pre>` is indented inside HTML (e.g., nested in `<div>`s), the diagram source inherits that leading whitespace. Mermaid is generally tolerant of uniform indentation, but **the diagram type declaration** (e.g., `flowchart TD`) must be the first non-empty line. Do not put blank lines or comments before it.
-
-```html
-<!-- GOOD — diagram type is the first meaningful line -->
-<pre class="mermaid">
-  flowchart TD
-    A --> B
-</pre>
-
-<!-- BAD — blank line before diagram type can cause parse errors -->
-<pre class="mermaid">
-
-  flowchart TD
-    A --> B
-</pre>
-```
-
-### Sequence diagram messages must be plain text
-
-Unlike flowchart labels, sequence diagram messages (the text after `:`) cannot contain special characters. Curly braces `{}`, square brackets `[]`, angle brackets `<>`, and `&` will **silently break the parser** and the entire diagram renders as raw text. Write human-readable descriptions, not code:
-
-```
-%% BAD — braces, brackets, and & break the parser
-A->>B: web_search({ queries: [...] })
-B->>B: User removes query 2, keeps 1 & 3
-B->>S: POST /submit { selected: [0, 2] }
-
-%% GOOD — plain English, no special characters
-A->>B: Call web_search with queries
-B->>B: User removes query 2, keeps 1 and 3
-B->>S: POST /submit with selected indices
-```
-
-### Arrow syntax varies by diagram type
-
-Each diagram type has its own arrow/connection syntax. Do not mix them:
-
-| Diagram | Connection syntax | Wrong |
-|---------|------------------|-------|
-| `flowchart` | `A --> B`, `A -->\|label\| B` | `A->>B` |
-| `sequenceDiagram` | `A->>B: label`, `A-->>B: label` | `A --> B` |
-| `stateDiagram-v2` | `A --> B: label` | `A->>B` |
-| `erDiagram` | `A \|\|--o{ B : "has"` | `A --> B` |
-
-### No spaces in arrow labels for flowcharts
-
-Flowchart edge labels use pipe delimiters with **no space** between the pipe and the arrow:
-
-```
-%% BAD — space before pipe breaks parsing
-A --> |Yes| B
-
-%% GOOD — pipes directly adjacent to arrow
-A -->|Yes| B
 ```
 
 ### Subgraph `end` keyword
 
-Every `subgraph` must be closed with a bare `end` keyword on its own line. Forgetting it — or nesting it wrong — causes cryptic parse errors:
+Every `subgraph` must close with a bare `end` on its own line. Forgetting one produces cryptic errors far from the actual problem.
+
+### Sequence diagram messages must be plain text
+
+The text after `:` in a sequence message cannot contain `{}`, `[]`, `<>`, or `&`. The whole diagram silently renders as raw text if it does.
 
 ```
+%% BAD
+A->>B: fetch({ id: 1 })
+
 %% GOOD
-subgraph API["API Layer"]
-  A --> B
-end
-
-%% BAD — missing end
-subgraph API["API Layer"]
-  A --> B
-C --> D
+A->>B: Fetch user by id
 ```
 
-### Keep diagrams simple — split rather than cram
+### stateDiagram-v2 transition label limits
 
-If a diagram has more than ~20 nodes or complex crossing edges, split it into multiple focused diagrams. A single diagram that fails to parse wastes more time than two simpler ones that render correctly. When in doubt, use fewer nodes with clearer labels.
+Transition labels in `stateDiagram-v2` (text after `:`) reject `<br/>`, parentheses, and multiple colons. If you need multi-line or `fn()` labels, switch to `flowchart TD`.
 
-## iframe considerations
+### No spaces in flowchart edge labels
 
-Plans are rendered inside a sandboxed `srcdoc` iframe (`sandbox="allow-scripts"`, no `allow-same-origin`). Mermaid initializes independently within the iframe.
+```
+%% BAD
+A --> |Yes| B
 
-The hosting page may set `data-theme` on the iframe's `<html>` via a postMessage bridge. The MutationObserver pattern above detects this and re-renders diagrams with the correct theme colors. The zoom controls also work within the iframe context.
+%% GOOD
+A -->|Yes| B
+```
+
+### Arrow syntax differs per diagram type
+
+| Diagram | Connection |
+|---------|------------|
+| `flowchart` | `A --> B`, `A -->\|label\| B` |
+| `sequenceDiagram` | `A->>B: label`, `A-->>B: label` |
+| `stateDiagram-v2` | `A --> B: label` |
+| `classDiagram` | `A <\|-- B : inherits`, `A *-- B : has`, `A o-- B : aggregates` |
+| `erDiagram` | `A \|\|--o{ B : "has"` |
+| `gantt` | dependencies via `after <id>` or `until <id>` on the task row |
+
+### Don't encode meaning in flowchart arrow style
+
+The renderer normalizes `==>`, `-.->`, `--x`, `--o` to solid 2px edges. If you need to distinguish primary from optional paths, label the edges (`-->|optional|`) or change the node shape of the optional branch.
+
+## Keeping diagrams renderable
+
+- Target under ~25 nodes per diagram. Split rather than cram.
+- The render timeout is 10 seconds — dense diagrams with many cross-edges can hit it. Simpler always wins.
+- When a diagram grows complex, two focused diagrams with a one-sentence bridge beat one comprehensive diagram that fails to parse.
