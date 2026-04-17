@@ -131,13 +131,20 @@ Wrap diagrams in a `<pre class="mermaid">` tag:
 
 ### Preferred diagram types
 
-| Type | Use for | Syntax |
-|------|---------|--------|
-| `flowchart TD` | Architecture, data flows, decision trees | `flowchart TD` |
-| `sequenceDiagram` | API calls, interaction flows, protocols | `sequenceDiagram` |
-| `stateDiagram-v2` | State machines, lifecycle diagrams | `stateDiagram-v2` |
-| `erDiagram` | Database schemas, entity relationships | `erDiagram` |
-| `gantt` | Timelines, project phases | `gantt` |
+| Type | Use for |
+|------|---------|
+| `flowchart TD` | Architecture, data flow, decision trees, component relationships |
+| `sequenceDiagram` | API calls, protocols, ordered interactions, async flows |
+| `stateDiagram-v2` | Lifecycle, state machines, workflow statuses |
+| `erDiagram` | Database schemas, entity relationships, data models |
+| `gantt` | Roadmap phases, timelines with duration |
+| `journey` | User-journey mood maps (emotional arc + steps) |
+| `mindmap` | Concept decomposition, brainstorm branches |
+| `timeline` | Chronological events without duration |
+| `quadrantChart` | 2×2 trade-off positioning |
+| `gitGraph` | Branch / merge strategy |
+
+For any single plan, picking the most specific diagram type beats forcing everything into `flowchart`.
 
 ### Prefer `TD` (top-down) over `LR` (left-right)
 
@@ -296,13 +303,27 @@ Keep diagrams under 20 nodes for clarity. If a diagram has more than 20 nodes, s
 ### Node IDs and labels
 
 - **Keep IDs simple** — alphanumeric with no spaces or punctuation. Put the readable name in the label, not the ID: `userSvc["User Service"]` not `User Service[User Service]`
-- Keep labels short (3-5 words max)
-- Use `[square brackets]` for processes/actions
-- Use `{curly braces}` for decisions
-- Use `([stadium shape])` for start/end
-- Use `[(cylinder)]` for databases
+- Keep labels short (3–5 words max)
 - **Never use HTML tags** in labels (see "Common pitfalls" below)
 - For multi-line labels, use markdown strings: `A["` followed by actual newlines, closed with `` `"] ``
+
+### Node shapes as semantic vocabulary
+
+Shape is a free semantic channel — mixing three or four shapes communicates structure more effectively than coloring rectangles. Use shapes deliberately.
+
+| Syntax | Shape | Suggested meaning |
+|--------|-------|-------------------|
+| `A[Text]` | Rect | Default node, process, component |
+| `A(Text)` | Rounded rect | Soft / optional process |
+| `A([Text])` | Stadium | Start / end, user action |
+| `A[[Text]]` | Subroutine | Reusable module, library call |
+| `A[(Text)]` | Cylinder | Database, persistent store |
+| `A((Text))` | Circle | External actor, system boundary |
+| `A{Text}` | Diamond | Decision / branch |
+| `A{{Text}}` | Hexagon | Gateway, preparation step |
+| `A[/Text/]` | Parallelogram | Input data |
+| `A[\Text\]` | Parallelogram (alt) | Output data |
+| `A[/Text\]` | Trapezoid | Filter / transform |
 
 ### Subgraphs
 
@@ -318,6 +339,100 @@ flowchart TD
   end
   A2 --> D1
 ```
+
+Mix orientations with `direction TB` / `direction LR` inside a subgraph when the inner flow differs from the outer flow.
+
+### Richer patterns
+
+The basic examples above get you a working diagram. Reach for these when you want a diagram that actually earns its space.
+
+**Subgraph architecture with accent focus.** Group services by layer, highlight the critical path with `.accent`:
+
+```
+flowchart TD
+  subgraph Edge["Edge"]
+    CDN([CDN]) --> W[Worker]
+  end
+  subgraph Core["Core services"]
+    W --> API[API]
+    API --> Q[(Queue)]
+    API --> DB[(Postgres)]
+  end
+  subgraph Workers["Workers"]
+    Q --> J[[Job runner]]
+    J --> DB
+  end
+  classDef accent stroke:#fe7100,stroke-width:2px
+  class API accent
+```
+
+**Sequence diagram with activation and structured blocks.** Activation bars, notes, and `alt`/`opt`/`loop`/`par` blocks are where sequence diagrams earn their keep:
+
+```
+sequenceDiagram
+  participant U as User
+  participant API
+  participant DB
+
+  U->>+API: POST /login
+  API->>+DB: SELECT user
+  DB-->>-API: row
+  Note over API: Verify password hash
+  alt password matches
+    API-->>U: 200 OK session
+  else wrong password
+    API-->>U: 401 Unauthorized
+  end
+  deactivate API
+```
+
+Key bits: `participant X as Label` aliases a long name; `+` / `-` on arrows auto-activate / deactivate; `Note over A,B: text` adds context; `alt/else/end`, `opt/end`, `loop/end`, `par/and/end` structure the flow.
+
+**State diagram with composite states and forks.** Nest states for hierarchical lifecycles, use `<<fork>>` / `<<join>>` / `<<choice>>` for parallel or branching paths:
+
+```
+stateDiagram-v2
+  [*] --> Draft
+  Draft --> Review : submit
+  state Review {
+    [*] --> Pending
+    Pending --> Approved
+    Pending --> Rejected
+  }
+  Review --> Published : approve
+  Review --> Draft : reject
+  Published --> [*]
+```
+
+**ER diagram with full cardinality vocabulary.** Precise cardinality is an expressive channel unique to ER:
+
+```
+erDiagram
+  USER ||--o{ ORDER : places
+  ORDER ||--|{ LINE_ITEM : contains
+  LINE_ITEM }o--|| PRODUCT : references
+  CATEGORY ||--|{ PRODUCT : "groups"
+  USER {
+    uuid id PK
+    string email
+    string name
+  }
+  ORDER {
+    uuid id PK
+    uuid user_id FK
+    timestamp placed_at
+    money total
+  }
+```
+
+Cardinality reference (left side — mirror on right):
+
+| Symbol | Meaning |
+|--------|---------|
+| `||` | Exactly one |
+| `o|` | Zero or one |
+| `|{` | One or more |
+| `o{` | Zero or more |
 
 ### Styling nodes
 
