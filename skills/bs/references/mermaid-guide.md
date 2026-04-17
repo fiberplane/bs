@@ -136,11 +136,12 @@ Wrap diagrams in a `<pre class="mermaid">` tag:
 | `flowchart TD` | Architecture, data flow, decision trees, component relationships |
 | `sequenceDiagram` | API calls, protocols, ordered interactions, async flows |
 | `stateDiagram-v2` | Lifecycle, state machines, workflow statuses |
+| `classDiagram` | Type hierarchies, component APIs, domain models |
 | `erDiagram` | Database schemas, entity relationships, data models |
-| `gantt` | Roadmap phases, timelines with duration |
+| `gantt` | Roadmap phases, timelines with duration, release plans |
+| `timeline` | Chronological events without duration, product history |
 | `journey` | User-journey mood maps (emotional arc + steps) |
 | `mindmap` | Concept decomposition, brainstorm branches |
-| `timeline` | Chronological events without duration |
 | `quadrantChart` | 2×2 trade-off positioning |
 | `gitGraph` | Branch / merge strategy |
 
@@ -434,6 +435,85 @@ Cardinality reference (left side — mirror on right):
 | `|{` | One or more |
 | `o{` | Zero or more |
 
+**Class diagram with inheritance and composition.** Class diagrams are the native shape for type hierarchies, component APIs, and domain models. Use the full cardinality vocabulary — the line + marker + label together read like a short sentence:
+
+```
+classDiagram
+  class Animal {
+    +String name
+    +int age
+    +eat()
+    +sleep()
+  }
+  class Dog {
+    +String breed
+    +bark()
+  }
+  class Collar {
+    +String color
+  }
+  Animal <|-- Dog : inherits
+  Dog "1" *-- "1" Collar : has
+```
+
+Relationship syntax (left pointing at right):
+
+| Syntax | Meaning |
+|--------|---------|
+| `A <|-- B` | B inherits from A (solid, hollow triangle) |
+| `A *-- B` | A is composed of B (solid, filled diamond — shared lifetime) |
+| `A o-- B` | A aggregates B (solid, hollow diamond — independent lifetime) |
+| `A <-- B` | B depends on A (dashed arrow) |
+| `A -- B` | Plain association |
+| `A .. B` | Dashed association |
+
+Member visibility prefixes: `+` public, `-` private, `#` protected, `~` package. Append `()` to indicate methods. Use `*` after a method for abstract. Use attribute types (`+String name`, `+int count`) — bare names work but column alignment degrades.
+
+**Gantt chart with task states.** Gantt is the right shape for roadmaps and release plans — anything with start/end dates and dependencies. Task-state keywords drive the visual weight: `done` is muted, `active` is emphasised, `crit` is highlighted, `milestone` marks a zero-duration event:
+
+```
+gantt
+  title Release plan
+  dateFormat YYYY-MM-DD
+  axisFormat %b %d
+
+  section Design
+  Wireframes    :done,   d1, 2026-04-01, 4d
+  Review        :active, d2, after d1, 3d
+
+  section Build
+  Scaffold      :        b1, 2026-04-08, 4d
+  Feature work  :crit,   b2, after b1, 6d
+  Launch        :milestone, after b2, 0d
+```
+
+- **`section Name`** groups tasks into banded rows.
+- **`dateFormat`** sets input format; **`axisFormat`** controls tick labels (`%b %d` → `Apr 08`).
+- **Task states** (before the ID): `done`, `active`, `crit`. Omit for the default "planned" bar.
+- **Dependencies**: `after <id>` chains tasks; `until <id>` caps them.
+- **Milestones**: use the `milestone` state with duration `0d`.
+
+Keep sections short (3–6 tasks) — the axis shrinks to fit the full range, so two tasks in April and one in August will compress April into invisibility.
+
+**Timeline for product history.** Timeline is right for chronological events without duration — product history, incident post-mortems, research milestones. Sections group related periods; each period can carry multiple events separated by ` : `:
+
+```
+timeline
+  title Product history
+  section 2024
+    Q1 : Kickoff : Hiring
+    Q2 : Alpha ship
+  section 2025
+    Q3 : Beta ship
+    Q4 : GA launch : 1.0 release
+```
+
+- The axis arrow runs horizontally through the middle; sections flank top and bottom.
+- Period label (`Q1`) sits above the axis; events below.
+- Multiple events on one line use ` : ` as the separator.
+
+Timeline reads most legibly with 2–3 sections and 2–4 periods per section. Past that, switch to `gantt` (if duration matters) or a bulleted list (if it doesn't).
+
 ### Styling nodes
 
 Use `classDef` to highlight important nodes — never per-node `style` directives (see "Avoid inline `style` declarations" above):
@@ -575,7 +655,9 @@ Each diagram type has its own arrow/connection syntax. Do not mix them:
 | `flowchart` | `A --> B`, `A -->\|label\| B` | `A->>B` |
 | `sequenceDiagram` | `A->>B: label`, `A-->>B: label` | `A --> B` |
 | `stateDiagram-v2` | `A --> B: label` | `A->>B` |
+| `classDiagram` | `A <\|-- B : inherits`, `A *-- B : has`, `A o-- B : aggregates` | `A --> B` |
 | `erDiagram` | `A \|\|--o{ B : "has"` | `A --> B` |
+| `gantt` | dependencies via `after <id>` or `until <id>` on the task row | `A --> B` |
 
 ### No spaces in arrow labels for flowcharts
 
