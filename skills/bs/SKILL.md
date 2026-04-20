@@ -58,8 +58,6 @@ graph TD
 
 **Read `references/mermaid-guide.md` before writing any mermaid markup** — it covers syntax pitfalls that cause parse failures.
 
-**Read `references/design-tokens.md`** for the full design system reference (colors, typography, spacing, component styles).
-
 ## File trees
 
 **Use ASCII tree-drawing characters (`├──`, `└──`, `│`) for hierarchy — do NOT use space-based indentation.** The filetree parser only recognizes tree-drawing characters for structure. Space-indented entries render flat with no visible hierarchy.
