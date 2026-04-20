@@ -43,16 +43,17 @@ Read this before styling anything.
 
 **The renderer controls (don't fight it):**
 
-- Node fills (always `--bs-bg-app`) and strokes (always `--bs-border-strong`, or `--bs-accent-blue` when `.accent` is applied).
-- All text fonts (Geist Mono 14px 400) and text color.
+- Flowchart node fills (`--bs-bg-app`) and strokes (`--bs-border-strong`, or `--bs-accent-blue` when `.accent` is applied). Other diagram types use differentiated surface tokens per the renderer spec — ER entity headers and sequence notes on `--bs-surface-1`, edge labels on `--bs-surface-2`, sequence activation bars and gantt `done` bars on `--bs-surface-3`, gantt section bands alternate `surface-1` / `surface-2`, timeline nodes on `surface-1`, subgraph title pills on `surface-3`.
+- All text fonts (Geist Mono 14px) and text color.
 - Rect corner radius (8px, always).
-- Edge/arrow stroke color (`--bs-border-strong`) and width.
-- Subgraph rendering — dashed outline, title becomes a left-aligned pill.
+- Edge/arrow stroke color (`--bs-border-strong`) and width (1.5px solid).
+- Subgraph rendering — dashed outline, title becomes a left-aligned pill. A subgraph with only one child renders with no outline and no title pill (see pitfalls).
 - State composite boundaries — dashed outline identical to subgraphs. Start states paint as solid dark dots; end states as rings.
 - Class diagrams — member / method / divider rows, relationship line stroke, inheritance / composition / aggregation markers.
-- Gantt — alternating section row bands, per-state task bar palette (`done` surface-muted, `active` accent-stroked, `crit` solid accent, `milestone` accent diamond), grid / tick line strokes.
+- Gantt — alternating section row bands, per-state task bar palette (`done` surface-muted, `active` accent-stroked, `crit` solid accent, `milestone` accent diamond), grid / tick line strokes, today-marker line repainted in accent.
 - Timeline — node backgrounds paint as light cards; section dividers render as dashed palette-border lines.
 - Light/dark theme palette, via the shared `mermaidPalette` module.
+- Interactivity — Mermaid runs with `securityLevel: "strict"`. Click directives (`click NodeId "…"`) and `href` callbacks do not fire; linking out of a diagram is not supported.
 
 **You control:**
 
@@ -68,24 +69,24 @@ Read this before styling anything.
 
 - `classDef` `fill:`, `stroke:`, `color:`, `font-family:`, `font-size:` — all stripped.
 - Inline `style NodeId fill:...,stroke:...` — all stripped.
-- Arrow-style variations in flowcharts (`==>`, `-.->`, `--x`, `--o`) — all normalize to solid 2px edges. Use edge labels or node shape changes to convey semantics instead.
+- Arrow-style variations in flowcharts (`==>`, `-.->`, `--x`, `--o`) — all normalize to solid 1.5px edges. Use edge labels or node shape changes to convey semantics instead.
 
 The one styling lever that sticks: the `.accent` class.
 
 ## The `.accent` class
 
-The post-processor checks `node.classList.contains("accent")` and swaps the stroke to `--bs-accent-blue` (`#0d74c5`). That's the only visual emphasis mechanism.
+The post-processor checks `node.classList.contains("accent")` and swaps the stroke to `--bs-accent-blue` (`#0d74c5`). **Only the stroke colour changes** — stroke width is held at 1px for every node, accent or not. Accent is a colour-only emphasis; don't try to differentiate via width.
 
 ```
 flowchart TD
   A[Request] --> B[Queue]
   B --> C[Worker]
   C --> D[Result]
-  classDef accent stroke-width:2px
+  classDef accent color:inherit
   class B accent
 ```
 
-Use it sparingly — one or two nodes per diagram. If everything is accented, nothing is. The `stroke-width` in the `classDef` body is overwritten by the renderer, but `classDef accent` must still be declared — Mermaid's parser requires the definition before `class NodeId accent` is legal.
+Use it sparingly — one or two nodes per diagram. If everything is accented, nothing is. The `classDef accent` declaration must exist (Mermaid's parser requires it before `class NodeId accent` is legal) but its body is overwritten by the renderer; a no-op property like `color:inherit` is enough.
 
 ## Node shapes as semantic vocabulary
 
@@ -127,7 +128,7 @@ flowchart TD
     Q --> J[[Job runner]]
     J --> DB
   end
-  classDef accent stroke-width:2px
+  classDef accent color:inherit
   class API accent
 ```
 
@@ -314,15 +315,34 @@ These types render with Mermaid's default palette (not the brainstorm tokens), s
 
 ### No HTML tags in node labels
 
-The flowchart parser rejects `<code>`, `<b>`, `<br>` inside labels. For multi-line labels, use markdown strings with real newlines:
+The flowchart parser rejects `<code>`, `<b>`, `<br>` inside labels, and the renderer scrubs inline `style="…"` on any HTML that does slip into a `foreignObject` label. For multi-line labels, use markdown strings with real newlines (see below).
+
+### Markdown-string labels
+
+Wrap a label in backticks *inside* the double quotes — `"\`…\`"` — to opt into Mermaid's markdown label parser. You get real newlines, `**bold**`, and `_italic_` in a single node:
 
 ```
-%% BAD
-A["GET /api/plans\n<code>Cache: 24h</code>"] --> B[Response]
+flowchart TD
+  A["`**GET** /api/plans
+  _Cache: 24h_`"] --> B[Response]
+```
 
-%% GOOD
-A["`GET /api/plans
-Cache: 24h`"] --> B[Response]
+This is the only supported way to multi-line or emphasise inside a node. Don't use `<br>` or `\n` — both produce literal text.
+
+### Single-node subgraphs render without chrome
+
+A `subgraph` with exactly one child has its dashed outline and title pill hidden by the renderer (it reads as visual noise for a single node). If you want the group styling, include at least two nodes; otherwise promote the node to a sibling and drop the subgraph.
+
+```
+%% No visible grouping — renders as a bare node
+subgraph Edge["Edge"]
+  CDN([CDN])
+end
+
+%% Works — two children get the dashed outline + title pill
+subgraph Edge["Edge"]
+  CDN([CDN]) --> W[Worker]
+end
 ```
 
 ### Quote labels containing special characters
@@ -393,7 +413,7 @@ A -->|Yes| B
 
 ### Don't encode meaning in flowchart arrow style
 
-The renderer normalizes `==>`, `-.->`, `--x`, `--o` to solid 2px edges. If you need to distinguish primary from optional paths, label the edges (`-->|optional|`) or change the node shape of the optional branch.
+The renderer normalizes `==>`, `-.->`, `--x`, `--o` to solid 1.5px edges. If you need to distinguish primary from optional paths, label the edges (`-->|optional|`) or change the node shape of the optional branch.
 
 ## Keeping diagrams renderable
 
